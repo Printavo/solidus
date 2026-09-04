@@ -70,7 +70,7 @@ module Spree
 
     @@option_value_attributes = [:name, :presentation]
 
-    @@payment_attributes = [:amount, :payment_method_id, :payment_method]
+    @@payment_attributes = [:payment_method_id, :payment_method]
 
     @@product_properties_attributes = [:property_name, :value, :position]
 
@@ -151,6 +151,7 @@ module Spree
     @@checkout_payment_attributes = [
       :coupon_code,
       payments_attributes: payment_attributes + [
+        :amount,
         source_attributes: source_attributes
       ]
     ]
