@@ -151,7 +151,6 @@ module Spree
     @@checkout_payment_attributes = [
       :coupon_code,
       payments_attributes: payment_attributes + [
-        :amount,
         source_attributes: source_attributes
       ]
     ]
