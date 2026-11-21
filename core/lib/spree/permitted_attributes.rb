@@ -12,6 +12,7 @@ module Spree
       :checkout_delivery_attributes,
       :checkout_payment_attributes,
       :checkout_confirm_attributes,
+      :checkout_shipment_attributes,
       :credit_card_update_attributes,
       :customer_return_attributes,
       :image_attributes,
@@ -143,9 +144,11 @@ module Spree
       ship_address_attributes: address_attributes
     ]
 
+    @@checkout_shipment_attributes = [:special_instructions, :id, :selected_shipping_rate_id]
+
     @@checkout_delivery_attributes = [
       :special_instructions,
-      shipments_attributes: shipment_attributes
+      shipments_attributes: checkout_shipment_attributes
     ]
 
     @@checkout_payment_attributes = [

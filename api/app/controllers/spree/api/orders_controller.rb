@@ -159,10 +159,21 @@ module Spree
       end
 
       def permitted_order_attributes
+        # We're doing a deep_dup here to avoid modifying the original
+        # permitted attributes, which could have unintended side effects.
+        order_attributes = super.deep_dup
+
         if can?(:admin, Spree::Order)
-          permit_payment_amount(super) + admin_order_attributes
+          # order_attributes only has the shipment attributes customers can
+          # set at checkout. Admins can set all of them.
+          shipments_attributes = order_attributes.find do |attribute|
+            attribute.is_a?(Hash) && attribute.key?(:shipments_attributes)
+          end
+          shipments_attributes[:shipments_attributes] |= permitted_attributes.shipment_attributes
+
+          permit_payment_amount(order_attributes) + admin_order_attributes
         else
-          super
+          order_attributes
         end
       end
 
