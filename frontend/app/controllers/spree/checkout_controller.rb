@@ -117,7 +117,8 @@ module Spree
         move_existing_card_into_payments_attributes(massaged_params) # deprecated
       end
       move_wallet_payment_source_id_into_payments_attributes(massaged_params)
-      set_payment_parameters_amount(massaged_params, @order)
+      # No set_payment_parameters_amount: amount is no longer permitted (GHSA-6x3c-g4qg-gmvg
+      # storefront instructions; solidus_frontend has no upstream commit for this).
 
       massaged_params
     end
