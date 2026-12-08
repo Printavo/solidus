@@ -26,11 +26,18 @@ class Spree::Api::UsersController < Spree::Api::ResourceController
     permitted_resource_params
   end
 
+  # Password guard backported from solidusio/solidus 3729eb6605 (GHSA-rw5f-4cm4-pc4m).
   def permitted_resource_attributes
+    attributes = super
+
     if action_name == "create" || can?(:update_email, user)
-      super | [:email]
-    else
-      super
+      attributes |= [:email]
     end
+
+    unless action_name == "create" || user == current_api_user || can?(:update_password, user)
+      attributes -= [:password, :password_confirmation]
+    end
+
+    attributes
   end
 end

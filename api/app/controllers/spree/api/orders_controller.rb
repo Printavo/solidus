@@ -11,6 +11,12 @@ module Spree
 
       class_attribute :admin_payment_attributes
       self.admin_payment_attributes = [:payment_method, :amount, :state, source: {}]
+      msg = "`Spree::Api::OrdersController.admin_payment_attributes` is deprecated."
+      deprecate(
+        admin_payment_attributes: msg,
+        "admin_payment_attributes=": msg,
+        deprecator: Spree::Deprecation
+      )
 
       skip_before_action :authenticate_user, only: :apply_coupon_code
 
@@ -153,7 +159,32 @@ module Spree
       end
 
       def permitted_order_attributes
-        can?(:admin, Spree::Order) ? (super + admin_order_attributes) : super
+        # We're doing a deep_dup here to avoid modifying the original
+        # permitted attributes, which could have unintended side effects.
+        order_attributes = super.deep_dup
+
+        if can?(:admin, Spree::Order)
+          # order_attributes only has the shipment attributes customers can
+          # set at checkout. Admins can set all of them.
+          shipments_attributes = order_attributes.find do |attribute|
+            attribute.is_a?(Hash) && attribute.key?(:shipments_attributes)
+          end
+          shipments_attributes[:shipments_attributes] |= permitted_attributes.shipment_attributes
+
+          permit_payment_amount(order_attributes) + admin_order_attributes
+        else
+          order_attributes
+        end
+      end
+
+      def permit_payment_amount(attributes)
+        attributes.map do |attribute|
+          if attribute.is_a?(Hash) && attribute.key?(:payments_attributes)
+            attribute.merge(payments_attributes: attribute[:payments_attributes] | [:amount])
+          else
+            attribute
+          end
+        end
       end
 
       def permitted_shipment_attributes
@@ -165,6 +196,12 @@ module Spree
       end
 
       def permitted_payment_attributes
+        Spree::Deprecation.warn(
+          "`Spree::Api::OrdersController#permitted_payment_attributes` is deprecated. " \
+          "This method was never actually used in this controller because " \
+          "permitted_order_attributes uses the permitted_checkout_payment_attributes " \
+          "method to determine the permitted attributes for payments."
+        )
         if can?(:admin, Spree::Payment)
           super + admin_payment_attributes
         else

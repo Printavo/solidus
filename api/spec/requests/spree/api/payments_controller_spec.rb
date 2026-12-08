@@ -40,9 +40,31 @@ module Spree
           end
 
           it "can create a new payment" do
-            post spree.api_order_payments_path(order), params: { payment: { payment_method_id: PaymentMethod.first.id, amount: 50 } }
+            post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id } }
             expect(response.status).to eq(201)
             expect(json_response).to have_attributes(attributes)
+          end
+
+          it "sets the payment amount to the order total" do
+            post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id } }
+            expect(response.status).to eq(201)
+            expect(json_response["amount"]).to eq(order.total.to_s)
+          end
+
+          it "ignores a submitted amount" do
+            post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id, amount: 1 } }
+            expect(response.status).to eq(201)
+            expect(json_response["amount"]).to eq(order.total.to_s)
+          end
+
+          context "when balance_checkout_payment_on_create is disabled" do
+            before { stub_spree_preferences(balance_checkout_payment_on_create: false) }
+
+            it "does not set the payment amount" do
+              post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id } }
+              expect(response.status).to eq(201)
+              expect(json_response["amount"]).to eq("0.0")
+            end
           end
 
           context "disallowed payment method" do
@@ -50,7 +72,7 @@ module Spree
               PaymentMethod.first.update!(available_to_users: false)
 
               expect {
-                post spree.api_order_payments_path(order), params: { payment: { payment_method_id: PaymentMethod.first.id, amount: 50 } }
+                post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id } }
               }.not_to change { Spree::Payment.count }
               expect(response.status).to eq(404)
             end
@@ -60,7 +82,7 @@ module Spree
         context "payment source is required" do
           context "no source is provided" do
             it "returns errors" do
-              post spree.api_order_payments_path(order), params: { payment: { payment_method_id: PaymentMethod.first.id, amount: 50 } }
+              post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id } }
               expect(response.status).to eq(422)
               expect(json_response['error']).to eq("Invalid resource. Please fix errors and try again.")
               expect(json_response['errors']['source']).to eq(["can't be blank"])
@@ -69,9 +91,22 @@ module Spree
 
           context "source is provided" do
             it "can create a new payment" do
-              post spree.api_order_payments_path(order), params: { payment: { payment_method_id: PaymentMethod.first.id, amount: 50, source_attributes: { gateway_payment_profile_id: 1 } } }
+              post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id, source_attributes: { gateway_payment_profile_id: 1 } } }
               expect(response.status).to eq(201)
               expect(json_response).to have_attributes(attributes)
+            end
+
+            context "when the gateway profile id belongs to another user's card" do
+              before do
+                create(:credit_card, user: create(:user), gateway_payment_profile_id: "other-users-profile")
+              end
+
+              it "does not create a payment" do
+                expect {
+                  post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id, source_attributes: { gateway_payment_profile_id: "other-users-profile" } } }
+                }.not_to change { Spree::Payment.count }
+                expect(response.status).to eq(404)
+              end
             end
           end
         end
@@ -82,7 +117,7 @@ module Spree
         end
 
         it "cannot update a payment" do
-          put spree.api_order_payment_path(order, payment), params: { payment: { amount: 2.01 } }
+          put spree.api_order_payment_path(order, payment), params: { payment: {} }
           assert_unauthorized!
         end
 
@@ -116,6 +151,18 @@ module Spree
         get spree.api_order_payments_path(order)
         expect(response.status).to eq(200)
         expect(json_response["payments"].first).to have_attributes(attributes)
+      end
+
+      context "creating a payment with an amount" do
+        before do
+          allow_any_instance_of(Spree::PaymentMethod::BogusCreditCard).to receive(:source_required?).and_return(false)
+        end
+
+        it "uses the submitted amount" do
+          post spree.api_order_payments_path(order), params: { payment: { payment_method_id: Spree::PaymentMethod.first.id, amount: 5 } }
+          expect(response.status).to eq(201)
+          expect(json_response["amount"]).to eq("5.0")
+        end
       end
 
       context "multiple payments" do
