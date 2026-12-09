@@ -39,7 +39,6 @@ Gem::Specification.new do |s|
   # Rails < 8.1 isn't compatible with json 3.x
   s.add_dependency 'json', '< 3'
   s.add_dependency 'kaminari-activerecord', '~> 1.1'
-  s.add_dependency 'mini_magick', '~> 4.10'
   s.add_dependency 'monetize', '~> 1.8'
   s.add_dependency 'kt-paperclip', ['>= 4.4.0', '< 7']
   s.add_dependency 'paranoia', '~> 3.0'
