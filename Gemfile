@@ -49,6 +49,11 @@ group :backend, :frontend, :core, :api do
 
   # Ensure the requirement is also updated in core/lib/spree/testing_support.rb
   gem 'factory_bot_rails', '~> 4.8', require: false
+
+  # Solidus doesn't pick an image processing backend; stores add the one they use.
+  # Both are bundled here so specs can run with either ACTIVE_STORAGE_VARIANT_PROCESSOR.
+  gem 'mini_magick', require: false
+  gem 'ruby-vips', require: false
 end
 
 group :backend, :frontend do
