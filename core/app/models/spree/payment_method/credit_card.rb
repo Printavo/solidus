@@ -9,6 +9,10 @@ module Spree
   # officially supported payment method implementations.
   #
   class PaymentMethod::CreditCard < PaymentMethod
+    def allows_amount_changes?
+      true
+    end
+
     def payment_source_class
       Spree::CreditCard
     end

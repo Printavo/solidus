@@ -80,8 +80,10 @@ module Spree
           { currency: current_pricing_options.currency, guest_token: cookies.signed[:guest_token], store_id: current_store.id, user_id: try_spree_current_user.try(:id) }
         end
 
+        # Backport of solidusio/solidus eb7ca0ad1a (GHSA-2mfx-2v74-xhm7), using 2.11's try_spree_current_user.
         def new_order_params
-          current_order_params.merge(last_ip_address: ip_address)
+          order_params = current_order_params.merge(last_ip_address: ip_address)
+          try_spree_current_user ? order_params.except(:guest_token) : order_params
         end
 
         def find_order_by_token_or_user(options = {}, with_adjustments = false)

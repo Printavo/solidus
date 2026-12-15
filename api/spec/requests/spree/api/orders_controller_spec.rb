@@ -76,6 +76,19 @@ module Spree
               }.not_to change { Spree::Payment.count }
             end
           end
+
+          context "when passing an amount" do
+            let(:attributes) { super().merge(payments_attributes: [{ payment_method_id: payment_method.id, amount: 100 }]) }
+            let!(:payment_method) { create(:check_payment_method, name: "allowed") }
+
+            it "ignores the amount parameter" do
+              expect {
+                subject
+              }.to change { Spree::Payment.count }.by(1)
+
+              expect(Spree::Payment.last.amount).to eq(0)
+            end
+          end
         end
 
         context "with existing promotion" do
@@ -202,6 +215,18 @@ module Spree
               }.not_to change { Spree::Payment.count }
             end
           end
+
+          context "when passing an amount" do
+            let!(:payment_method) { create(:check_payment_method, name: "allowed") }
+            let(:order_params) { super().merge(payments_attributes: [{ payment_method_id: payment_method.id, amount: 100 }]) }
+
+            it "ignores the amount parameter" do
+              expected_amount = order.order_total_after_store_credit
+
+              expect { subject }.to change { Spree::Payment.count }.by(1)
+              expect(Spree::Payment.last.amount).to eq(expected_amount)
+            end
+          end
         end
       end
 
@@ -219,6 +244,16 @@ module Spree
         it "updates the otherwise forbidden attributes" do
           expect{ subject }.to change{ order.reload.number }.
             to("anothernumber")
+        end
+
+        context "when passing a payment amount" do
+          let!(:payment_method) { create(:check_payment_method) }
+          let(:order_params) { super().merge(payments_attributes: [{ payment_method_id: payment_method.id, amount: 100 }]) }
+
+          it "uses the amount parameter" do
+            expect { subject }.to change { Spree::Payment.count }.by(1)
+            expect(Spree::Payment.last.amount).to eq(100)
+          end
         end
       end
     end
@@ -412,6 +447,30 @@ module Spree
     it "can view an order if the token is passed in header" do
       get spree.api_order_path(order), headers: { "X-Spree-Order-Token" => order.guest_token }
       expect(response.status).to eq(200)
+    end
+
+    context "when a guest order has been associated with a user" do
+      let!(:order) { create(:order, user: nil) }
+      let!(:guest_token) { order.guest_token }
+      let(:current_api_user) { nil }
+
+      before { order.associate_user!(create(:user)) }
+
+      it "rejects the original guest token" do
+        get spree.api_order_path(order), headers: {"X-Spree-Order-Token" => guest_token}
+        assert_unauthorized!
+      end
+
+      it "rejects updates with the original guest token" do
+        put spree.api_order_path(order), params: {order: {special_instructions: "changed"}}, headers: {"X-Spree-Order-Token" => guest_token}
+        assert_unauthorized!
+        expect(order.reload.special_instructions).to be_nil
+      end
+
+      it "accepts the rotated token" do
+        get spree.api_order_path(order), headers: {"X-Spree-Order-Token" => order.reload.guest_token}
+        expect(response.status).to eq(200)
+      end
     end
 
     it "cannot cancel an order that doesn't belong to them" do
@@ -752,6 +811,16 @@ module Spree
 
     context "as an admin" do
       sign_in_as_admin!
+
+      it "can change the tracking of a shipment of a completed order" do
+        order = create(:shipped_order)
+        shipment = order.shipments.first
+
+        put spree.api_order_path(order), params: { order: { shipments_attributes: { "0" => { id: shipment.id, tracking: "TRACKING-123" } } } }
+
+        expect(response.status).to eq(200)
+        expect(shipment.reload.tracking).to eq("TRACKING-123")
+      end
 
       context "with no orders" do
         before { Spree::Order.delete_all }

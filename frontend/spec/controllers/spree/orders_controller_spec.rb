@@ -17,16 +17,28 @@ describe Spree::OrdersController, type: :controller do
     end
 
     context "#populate" do
-      it "should create a new order when none specified" do
+      context "as a guest" do
+        # Signed-in users' new orders no longer take the cookie token (GHSA-2mfx-2v74-xhm7).
+        let(:user) { nil }
+
+        it "should create a new order when none specified" do
+          post :populate, params: { variant_id: variant.id }
+          expect(response).to be_redirect
+          expect(cookies.signed[:guest_token]).not_to be_blank
+
+          order_by_token = Spree::Order.find_by(guest_token: cookies.signed[:guest_token])
+          assigned_order = assigns[:order]
+
+          expect(assigned_order).to eq order_by_token
+          expect(assigned_order).to be_persisted
+        end
+      end
+
+      it "gives a signed-in user's new order its own guest token" do
         post :populate, params: { variant_id: variant.id }
-        expect(response).to be_redirect
-        expect(cookies.signed[:guest_token]).not_to be_blank
 
-        order_by_token = Spree::Order.find_by(guest_token: cookies.signed[:guest_token])
-        assigned_order = assigns[:order]
-
-        expect(assigned_order).to eq order_by_token
-        expect(assigned_order).to be_persisted
+        expect(assigns[:order]).to be_persisted
+        expect(assigns[:order].guest_token).not_to eq cookies.signed[:guest_token]
       end
 
       context "with Variant" do

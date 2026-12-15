@@ -119,6 +119,28 @@ module Spree
         end
       end
 
+      it "cannot change the stock location or tracking of a shipment in the delivery step" do
+        order.update_column(:state, "delivery")
+        shipment = create(:shipment, order:)
+        shipment.refresh_rates
+        shipping_rate = shipment.shipping_rates.where(selected: false).first
+        other_stock_location = create(:stock_location)
+        original_stock_location = shipment.stock_location
+        original_tracking = shipment.tracking
+
+        put spree.api_checkout_path(order.to_param), params: { order_token: order.guest_token, order: { shipments_attributes: { "0" => {
+          id: shipment.id,
+          selected_shipping_rate_id: shipping_rate.id,
+          stock_location_id: other_stock_location.id,
+          tracking: "SET-BY-CUSTOMER"
+        } } } }
+
+        expect(response.status).to eq(200)
+        expect(shipment.reload.selected_shipping_rate).to eq(shipping_rate)
+        expect(shipment.stock_location).to eq(original_stock_location)
+        expect(shipment.tracking).to eq(original_tracking)
+      end
+
       it "can update shipping method and transition from delivery to payment" do
         order.update_column(:state, "delivery")
         shipment = create(:shipment, order: order)
@@ -186,6 +208,26 @@ module Spree
           put spree.api_checkout_path(order), params: params
           expect(response.status).to eq(200)
           expect(json_response['payments'][0]['amount']).to eq(order.total.to_s)
+        end
+
+        context "when passing amounts for multiple payments" do
+          let(:params) do
+            {
+              order_token: order.guest_token,
+              order: {
+                payments_attributes: [
+                  { payment_method_id: @payment_method.id.to_s, amount: order.total, source_attributes: attributes_for(:credit_card) },
+                  { payment_method_id: @payment_method.id.to_s, amount: 1, source_attributes: attributes_for(:credit_card) }
+                ]
+              }
+            }
+          end
+
+          it "ignores the amounts and balances the payments against the order total" do
+            put(spree.api_checkout_path(order), params:)
+            expect(response.status).to eq(200)
+            expect(order.reload.payments.valid.sum(:amount)).to eq(order.total)
+          end
         end
       end
 
@@ -318,6 +360,32 @@ module Spree
             expect(response.status).to eq 200
             expect(order.credit_cards).to match_array [credit_card]
           end
+        end
+      end
+
+      context "reusing another user's gateway profile id" do
+        before do
+          order.update_column(:state, "payment")
+          create(:credit_card, user: create(:user), gateway_payment_profile_id: "other-users-profile")
+        end
+
+        let(:params) do
+          {
+            order_token: order.guest_token,
+            order: {
+              payments_attributes: [
+                {
+                  payment_method_id: @payment_method.id.to_s,
+                  source_attributes: { gateway_payment_profile_id: "other-users-profile" }
+                }
+              ]
+            }
+          }
+        end
+
+        it "does not create a payment" do
+          expect { put(spree.api_checkout_path(order), params:) }.not_to change { Spree::Payment.count }
+          expect(response.status).to eq 404
         end
       end
 

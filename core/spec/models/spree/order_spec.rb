@@ -918,6 +918,18 @@ RSpec.describe Spree::Order, type: :model do
         order.associate_user!(user)
       end.not_to change { address.persisted? }.from(false)
     end
+
+    it "replaces the guest token" do
+      order = create(:order, user: nil)
+
+      expect { order.associate_user!(user) }.to change { order.reload.guest_token }
+    end
+
+    it "keeps the guest token when the user is unchanged" do
+      order = create(:order, user:)
+
+      expect { order.associate_user!(user) }.not_to change { order.reload.guest_token }
+    end
   end
 
   context "#assign_default_user_addresses" do
@@ -1393,6 +1405,34 @@ RSpec.describe Spree::Order, type: :model do
               expect(order.payments.count).to eq 2
               expect(order.payments.first.source).to be_a(Spree::CreditCard)
               expect(order.payments.first.amount).to eq 100
+            end
+          end
+        end
+
+        context "there is a payment whose payment method does not allow amount changes" do
+          let!(:payment) { create(:payment, order:, state: "checkout", amount:) }
+
+          before do
+            allow_any_instance_of(Spree::PaymentMethod::BogusCreditCard).to receive(:allows_amount_changes?).and_return(false)
+          end
+
+          context "when it covers the outstanding balance" do
+            let(:amount) { 100 }
+
+            it "leaves the payment as it is" do
+              expect(subject).not_to be false
+              expect(order.errors).to be_empty
+              expect(payment.reload).to have_attributes(state: "checkout", amount: 100)
+            end
+          end
+
+          context "when it doesn't cover the outstanding balance" do
+            let(:amount) { 50 }
+
+            it "invalidates the payment instead of raising its amount" do
+              expect(subject).to be false
+              expect(order.errors[:base]).to eq [I18n.t("spree.payment_insufficient")]
+              expect(payment.reload).to have_attributes(state: "invalid", amount: 50)
             end
           end
         end
