@@ -9,9 +9,11 @@ module Spree
       render 'spree/shared/unauthorized', layout: Spree::Config[:layout], status: 401
     end
 
+    # Rails 8.1 raises DoubleRenderError on a 304 after rendering (solidusio/solidus_frontend#53)
     def cart_link
-      render partial: 'spree/shared/link_to_cart'
-      fresh_when(current_order, template: 'spree/shared/_link_to_cart')
+      if stale?(current_order, template: 'spree/shared/_link_to_cart')
+        render partial: 'spree/shared/link_to_cart'
+      end
     end
 
     private
