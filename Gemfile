@@ -57,10 +57,11 @@ group :backend, :frontend, :core, :api do
 end
 
 group :backend, :frontend do
-  gem 'capybara', '~> 3.13', require: false
+  # Unreleased fix: 3.40.0's reset! passes origin '*', which Chrome 158 rejects (teamcapybara/capybara#2868)
+  gem 'capybara', github: 'teamcapybara/capybara', ref: '2171fc39b8', require: false
   gem 'capybara-screenshot', '>= 1.0.18', require: false
+  # selenium-manager resolves chromedriver; the deprecated webdrivers gem capped selenium < 4.11 (solidusio/solidus#5735)
   gem 'selenium-webdriver', require: false
-  gem 'webdrivers', require: false
 end
 
 group :frontend do
